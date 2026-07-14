@@ -99,7 +99,3 @@ No paths need to be edited manually. During production builds, `vite.config.ts` 
 - Unlockable themes and detailed statistics
 - Optional online leaderboards
 - A slower accessibility mode
-
-## License and credits
-
-Released under the [MIT License](LICENSE). Stack Tower was designed and built by Luís Teixeira.
