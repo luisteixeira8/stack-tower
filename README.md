@@ -2,7 +2,7 @@
 
 A mobile-first precision game. Stop each moving floor at the right moment, trim the overhang, and build the tallest tower you can. Stack Tower is fast, installable, responsive, and ready for GitHub Pages.
 
-> **Demo:** `https://luisteixeira8.github.io/stack-tower/` (available after GitHub Pages is enabled)
+> **Play:** `https://luisteixeira8.github.io/stack-tower/` 
 
 <!-- Replace this comment with a gameplay screenshot or GIF. -->
 
