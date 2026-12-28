@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sceneFor } from '../audio/scene';
 import { GameEngine, type StartOptions } from '../game/GameEngine';
+import { DemoTower } from '../game/demoTower';
 import { emptyInventory, POWER_UPS } from '../game/powerUps';
 import { GAME_CONFIG } from '../game/gameConfig';
 import { GameRenderer } from '../game/renderer';
@@ -59,6 +60,7 @@ function toastFor(event: GameEvent, detail: GameEventDetail, height: number): Om
 
 export function useGame(soundPreferences: SoundPreferences, theme: ColorTheme) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const soundRef = useRef(soundPreferences);
   const themeRef = useRef(theme);
@@ -113,6 +115,9 @@ export function useGame(soundPreferences: SoundPreferences, theme: ColorTheme) {
       }
     });
     engineRef.current = engine;
+    const demo = new DemoTower((event, detail = {}) => {
+      if (event === 'place' || event === 'perfect' || event === 'cut') renderer.handleEvent(event, detail, demo.getSnapshot());
+    }, window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     const resize = () => {
       const { width, height } = canvas.getBoundingClientRect();
@@ -127,7 +132,15 @@ export function useGame(soundPreferences: SoundPreferences, theme: ColorTheme) {
       const dt = Math.min((time - previousTime) / 1000, 0.05);
       previousTime = time;
       engine.update(dt);
-      renderer.render(engine.getSnapshot(), dt, themeRef.current);
+      const current = engine.getSnapshot();
+      const stage = stageRef.current;
+      if (current.phase === 'menu' && stage) {
+        demo.update(dt);
+        const { left, top, width, height } = stage.getBoundingClientRect();
+        renderer.render(demo.getSnapshot(), dt, themeRef.current, { left, top, width, height, opacity: demo.opacity() });
+      } else {
+        renderer.render(current, dt, themeRef.current);
+      }
       animationFrame = requestAnimationFrame(frame);
     };
     animationFrame = requestAnimationFrame(frame);
@@ -177,5 +190,5 @@ export function useGame(soundPreferences: SoundPreferences, theme: ColorTheme) {
     return () => window.removeEventListener('keydown', handleKey);
   }, [activatePowerUp, place, snapshot.phase, togglePause]);
 
-  return { canvasRef, snapshot, perfectVisible, toasts, start, place, activatePowerUp, togglePause, showMenu };
+  return { canvasRef, stageRef, snapshot, perfectVisible, toasts, start, place, activatePowerUp, togglePause, showMenu };
 }

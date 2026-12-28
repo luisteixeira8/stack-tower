@@ -21,6 +21,7 @@ A mobile-first precision game. Stop each moving floor at the right moment, trim 
 - Ambience that moves from city to wind to space, with birds by day and crickets by night
 - Separate controls for music, ambience, and block effects
 - Vibration feedback on devices that support it
+- A menu where a demo tower builds itself
 - Pause, local high scores, and Web Share API support
 - Installable PWA with offline support after the first visit
 - Safe-area support, portrait-first layout, and reduced-motion mode

@@ -17,6 +17,10 @@ const ICONS: Record<PowerUpType, ReactNode> = {
   shield: <path d="M12 2 4 5.5V11c0 5 3.4 9.2 8 11 4.6-1.8 8-6 8-11V5.5Z" />
 };
 
+export function PowerUpIcon({ type }: { type: PowerUpType }) {
+  return <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[type]}</svg>;
+}
+
 export function PowerUpBar({ powerUps, active, streak, disabled, onUse }: PowerUpBarProps) {
   const goal = GAME_CONFIG.perfectsPerPowerUp;
   const filled = streak % goal;
@@ -46,7 +50,7 @@ export function PowerUpBar({ powerUps, active, streak, disabled, onUse }: PowerU
                 onUse(type);
               }}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true">{ICONS[type]}</svg>
+              <PowerUpIcon type={type} />
               <span>{name}</span>
               {count > 0 && <b key={count}>{count}</b>}
             </button>
