@@ -3,9 +3,12 @@ import type { PersistedStats } from '../types/game';
 const KEY = 'stack-tower:stats:v1';
 const DEFAULTS: PersistedStats = {
   bestScore: 0,
+  bestHeight: 0,
+  challengesCompleted: 0,
   musicEnabled: true,
   ambientEnabled: true,
   effectsEnabled: true,
+  hapticsEnabled: true,
   theme: 'night',
   totalGames: 0,
   bestStreak: 0,
@@ -22,9 +25,12 @@ export function sanitizeStats(value: unknown): PersistedStats {
   const legacySound = typeof data.soundEnabled === 'boolean' ? data.soundEnabled : true;
   return {
     bestScore: isNonNegativeNumber(data.bestScore) ? Math.floor(data.bestScore) : 0,
+    bestHeight: isNonNegativeNumber(data.bestHeight) ? Math.floor(data.bestHeight) : 0,
+    challengesCompleted: isNonNegativeNumber(data.challengesCompleted) ? Math.floor(data.challengesCompleted) : 0,
     musicEnabled: typeof data.musicEnabled === 'boolean' ? data.musicEnabled : legacySound,
     ambientEnabled: typeof data.ambientEnabled === 'boolean' ? data.ambientEnabled : legacySound,
     effectsEnabled: typeof data.effectsEnabled === 'boolean' ? data.effectsEnabled : legacySound,
+    hapticsEnabled: typeof data.hapticsEnabled === 'boolean' ? data.hapticsEnabled : true,
     theme: data.theme === 'day' || data.theme === 'night' ? data.theme : 'night',
     totalGames: isNonNegativeNumber(data.totalGames) ? Math.floor(data.totalGames) : 0,
     bestStreak: isNonNegativeNumber(data.bestStreak) ? Math.floor(data.bestStreak) : 0,

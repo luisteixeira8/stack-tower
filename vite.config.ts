@@ -5,7 +5,9 @@ import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig(({ mode }) => {
   const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } };
   const repositoryName = runtime.process?.env?.GITHUB_REPOSITORY?.split('/')[1] ?? 'stack-tower';
-  const base = mode === 'production' ? `/${repositoryName}/` : '/';
+  // GitHub Pages serves the game from a subdirectory, while Vercel serves it from the root.
+  const servedFromRoot = mode !== 'production' || Boolean(runtime.process?.env?.VERCEL);
+  const base = servedFromRoot ? '/' : `/${repositoryName}/`;
 
   return {
     base,

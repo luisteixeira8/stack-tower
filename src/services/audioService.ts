@@ -1,5 +1,8 @@
 import type { ColorTheme, GameEvent } from '../types/game';
 
+/** Semitones above the first note. */
+const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+
 class AudioService {
   private context: AudioContext | null = null;
   private musicTimer: number | null = null;
@@ -31,28 +34,73 @@ class AudioService {
     this.startAmbient(theme);
   }
 
-  play(event: GameEvent, enabled: boolean): void {
-    if (!enabled || !this.context || this.context.state !== 'running') return;
-    const tones: Record<GameEvent, [number, number, OscillatorType]> = {
-      place: [240, 0.07, 'sine'],
-      cut: [155, 0.09, 'triangle'],
-      perfect: [620, 0.16, 'sine'],
-      gameover: [90, 0.34, 'sawtooth'],
-      record: [820, 0.24, 'sine']
-    };
-    const [frequency, duration, type] = tones[event];
-    const now = this.context.currentTime;
+  play(event: GameEvent, enabled: boolean, streak = 0): void {
+    if (!enabled) return;
+    switch (event) {
+      case 'perfect': {
+        // Each perfect in a row climbs one step of a pentatonic scale.
+        const step = Math.min(Math.max(streak, 1) - 1, PENTATONIC.length - 1);
+        const frequency = 392 * 2 ** (PENTATONIC[step] / 12);
+        this.effectTone(frequency, 0.22, 'sine', 0.13);
+        this.effectTone(frequency * 1.5, 0.26, 'triangle', 0.05, 0.05);
+        break;
+      }
+      case 'place':
+        this.effectTone(190, 0.1, 'sine', 0.14, 0, 110);
+        break;
+      case 'cut':
+        this.effectTone(155, 0.12, 'triangle', 0.12, 0, 80);
+        break;
+      case 'gameover':
+        this.effectTone(110, 0.45, 'sawtooth', 0.12, 0, 45);
+        break;
+      case 'powerup-earned':
+        this.effectNotes([784, 1046.5], 0.08);
+        break;
+      case 'powerup-used':
+        this.effectTone(330, 0.28, 'triangle', 0.13, 0, 880);
+        break;
+      case 'rescued':
+        this.effectNotes([440, 659.25, 880], 0.07);
+        break;
+      case 'challenge':
+        this.effectNotes([523.25, 659.25, 783.99, 1046.5], 0.09);
+        break;
+      case 'new-height':
+      case 'record':
+        this.effectNotes([659.25, 830.61, 987.77, 1318.5], 0.1);
+        break;
+      case 'zone':
+        this.effectNotes([392, 587.33], 0.16);
+        break;
+    }
+  }
+
+  private effectNotes(frequencies: number[], gap: number): void {
+    frequencies.forEach((frequency, index) => this.effectTone(frequency, 0.2, 'sine', 0.1, index * gap));
+  }
+
+  private effectTone(
+    frequency: number,
+    duration: number,
+    type: OscillatorType,
+    level: number,
+    delay = 0,
+    slideTo?: number
+  ): void {
+    if (!this.context || this.context.state !== 'running') return;
+    const start = this.context.currentTime + delay;
     const oscillator = this.context.createOscillator();
     const gain = this.context.createGain();
     oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, now);
-    if (event === 'gameover') oscillator.frequency.exponentialRampToValueAtTime(45, now + duration);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.12, now + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    oscillator.frequency.setValueAtTime(frequency, start);
+    if (slideTo) oscillator.frequency.exponentialRampToValueAtTime(slideTo, start + duration);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(level, start + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
     oscillator.connect(gain).connect(this.context.destination);
-    oscillator.start(now);
-    oscillator.stop(now + duration + 0.02);
+    oscillator.start(start);
+    oscillator.stop(start + duration + 0.02);
   }
 
   private startMusic(): void {
@@ -230,7 +278,6 @@ class AudioService {
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.exponentialRampToValueAtTime(0.16, now + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
-      oscillator.stop(now + 0.36);
     } else {
       oscillator.type = 'triangle';
       oscillator.frequency.setValueAtTime(92, now);
@@ -238,10 +285,10 @@ class AudioService {
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.exponentialRampToValueAtTime(0.12, now + 0.18);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
-      oscillator.stop(now + 1.2);
     }
     oscillator.connect(gain).connect(this.ambientGain);
     oscillator.start(now);
+    oscillator.stop(now + (this.ambientTheme === 'day' ? 0.36 : 1.2));
   }
 }
 
