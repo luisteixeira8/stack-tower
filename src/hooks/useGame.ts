@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { sceneFor } from '../audio/scene';
 import { GameEngine, type StartOptions } from '../game/GameEngine';
 import { emptyInventory, POWER_UPS } from '../game/powerUps';
 import { GAME_CONFIG } from '../game/gameConfig';
@@ -73,6 +74,12 @@ export function useGame(soundPreferences: SoundPreferences, theme: ColorTheme) {
     themeRef.current = theme;
   }, [theme]);
 
+  const { phase, height } = snapshot;
+  const slowRemaining = snapshot.slowRemaining > 0 ? 1 : 0;
+  useEffect(() => {
+    audioService.setScene(sceneFor({ phase, height, slowRemaining }, theme));
+  }, [phase, height, slowRemaining, theme]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -127,6 +134,7 @@ export function useGame(soundPreferences: SoundPreferences, theme: ColorTheme) {
 
     const handleVisibility = () => {
       if (document.hidden) engine.pause();
+      audioService.setHidden(document.hidden);
     };
     document.addEventListener('visibilitychange', handleVisibility);
 
@@ -143,7 +151,7 @@ export function useGame(soundPreferences: SoundPreferences, theme: ColorTheme) {
   const start = useCallback(async (options: StartOptions) => {
     await audioService.unlock().catch(() => undefined);
     audioService.setMusicEnabled(soundRef.current.musicEnabled);
-    audioService.setAmbientEnabled(soundRef.current.ambientEnabled, themeRef.current);
+    audioService.setAmbientEnabled(soundRef.current.ambientEnabled);
     setToasts([]);
     engineRef.current?.start(options);
   }, []);

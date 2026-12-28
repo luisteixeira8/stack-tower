@@ -17,7 +17,9 @@ A mobile-first precision game. Stop each moving floor at the right moment, trim 
 - A line on the tower that marks your tallest climb
 - Increasing speed, smooth camera movement, and instant restarts
 - Day and night themes with an animated city backdrop
-- Separate controls for music, city ambience, and block effects
+- Generative music that adds layers as the tower grows and softens in slow motion or on pause
+- Ambience that moves from city to wind to space, with birds by day and crickets by night
+- Separate controls for music, ambience, and block effects
 - Vibration feedback on devices that support it
 - Pause, local high scores, and Web Share API support
 - Installable PWA with offline support after the first visit
@@ -49,6 +51,7 @@ npm run dev
 
 ```text
 src/
+├── audio/            Synthesis, musical score, music, and ambience
 ├── components/       Reusable interface components
 ├── game/             Engine, rules, power-ups, challenges, sky, effects, and Canvas
 ├── hooks/            React integration and game lifecycle
@@ -66,7 +69,7 @@ The `GameEngine` keeps frame-by-frame state outside React. `requestAnimationFram
 - **Canvas 2D:** predictable animation performance with direct drawing control.
 - **Pure game modules:** collision, difficulty, scoring, challenges, and power-up rules are deterministic and unit tested.
 - **Defensive persistence:** stored data is validated and safely migrated from older formats.
-- **Procedural audio:** music, city ambience, and effects use one reusable `AudioContext` with no external audio files.
+- **Procedural audio:** music, ambience, and effects use one reusable `AudioContext` with no external audio files.
 - **No router:** the game has one logical screen and works directly inside a GitHub Pages subdirectory.
 
 ## Accessibility and performance

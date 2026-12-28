@@ -258,9 +258,12 @@ kbd { padding: 2px 5px; border: 1px solid #ffffff22; border-radius: 5px; color: 
 .split-actions .button { width: 100%; margin-top: 10px; }
 .share-message { margin: 12px 0 0 !important; color: #80e7dc !important; text-align: center; font-size: .75rem; }
 
-button:focus-visible { outline: 3px solid #70e6ec; outline-offset: 3px; }
+button:focus-visible, a:focus-visible { outline: 3px solid #70e6ec; outline-offset: 3px; }
 
 .score-display:not(.score-display--main) strong { font-size: 1.25rem; line-height: 1.7; }
+.credit { margin: 6px 0 0; color: #b4b4cc; font-size: .74rem; text-align: center; }
+.credit a { display: inline-block; padding: 6px 2px; color: #fff; font-weight: 700; text-underline-offset: 3px; }
+.app--day .credit, .app--day .credit a { color: #18283e; }
 .menu-stats { margin-top: 14px !important; font-size: .82rem !important; }
 .menu-stats b { color: #fff; }
 .app--day .menu-stats b { color: #18283e; }
