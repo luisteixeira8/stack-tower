@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './components/Button/Button';
 import { ChallengeList } from './components/ChallengeList/ChallengeList';
-import { PowerUpBar } from './components/PowerUpBar/PowerUpBar';
+import { PowerUpBar, PowerUpIcon } from './components/PowerUpBar/PowerUpBar';
 import { ScoreDisplay } from './components/ScoreDisplay/ScoreDisplay';
 import { SoundToggle } from './components/SoundToggle/SoundToggle';
 import { ThemeToggle } from './components/ThemeToggle/ThemeToggle';
 import { difficultyProgress } from './game/difficulty';
+import { POWER_UPS } from './game/powerUps';
 import { zoneIndexForHeight } from './game/zones';
 import { useGame } from './hooks/useGame';
 import { audioService } from './services/audioService';
@@ -22,7 +23,7 @@ export function App() {
     effectsEnabled: stats.effectsEnabled,
     hapticsEnabled: stats.hapticsEnabled
   };
-  const { canvasRef, snapshot, perfectVisible, toasts, start, place, activatePowerUp, togglePause, showMenu } = useGame(soundPreferences, stats.theme);
+  const { canvasRef, stageRef, snapshot, perfectVisible, toasts, start, place, activatePowerUp, togglePause, showMenu } = useGame(soundPreferences, stats.theme);
   const previousPhase = useRef(snapshot.phase);
   const [isNewRecord, setIsNewRecord] = useState(false);
 
@@ -115,18 +116,28 @@ export function App() {
               </p>
             )}
           </div>
+          <div className="demo-stage" ref={stageRef} aria-hidden="true" />
           <div className="menu-actions glass-panel">
-            <div className="best-card">
-              <span>High score</span>
-              <strong>{stats.bestScore.toString().padStart(2, '0')}</strong>
-            </div>
+            {stats.bestScore > 0 && (
+              <div className="best-card">
+                <span>High score</span>
+                <strong>{stats.bestScore}</strong>
+              </div>
+            )}
             <Button onClick={handleStart}>Play <span aria-hidden="true">→</span></Button>
-            <div className="control-hint">
-              <span className="tap-dot" aria-hidden="true" />
-              Tap to stack
-              <span className="separator">·</span>
-              <kbd>Space</kbd> or <kbd>Enter</kbd>
-              <span className="hint-line">3 perfects in a row earn a power-up</span>
+            <p className="control-hint">
+              <span className="for-touch">Tap to drop each block</span>
+              <span className="for-keys">Click, or press <kbd>Space</kbd> or <kbd>Enter</kbd>, to drop each block</span>
+            </p>
+            <div className="menu-powers">
+              <p>Land 3 perfects in a row to earn a power-up</p>
+              <ul>
+                {POWER_UPS.map(({ type, name, detail }) => (
+                  <li key={type} className={`menu-power power-button--${type}`} title={detail}>
+                    <PowerUpIcon type={type} />{name}
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
           <p className="credit">Made by <a href="https://luisteixeira8.dev" target="_blank" rel="noopener">Luís Teixeira</a></p>

@@ -1,21 +1,24 @@
 import { GAME_CONFIG } from './gameConfig';
+import { blockColor, drawFloor } from './blockArt';
+import { DEMO_FLOORS, DEMO_WIDTH } from './demoTower';
 import { Effects } from './effects';
 import { drawSky, seeded } from './sky';
 import type { Block, ColorTheme, FallingSlice, GameEvent, GameEventDetail, GameSnapshot } from '../types/game';
 
-const PALETTE = [
-  ['#6f52ff', '#9b78ff'],
-  ['#5d64ff', '#4d9dff'],
-  ['#328cff', '#20d2df'],
-  ['#12bfc8', '#27e2a4'],
-  ['#23d698', '#9be35c'],
-  ['#e3da54', '#ffb34b'],
-  ['#ff9d4a', '#ff5f76'],
-  ['#f1558c', '#c95dff']
-] as const;
-
 const LANDING_TIME = 0.24;
 const PERFECT_COLOR = '#ffe28a';
+/** Room above the demo tower for the hanging block and its cable. */
+const DEMO_HEIGHT = (DEMO_FLOORS + 3) * GAME_CONFIG.blockHeight;
+const DEMO_BASE = 24;
+
+/** Where the menu shows the demo tower, in CSS pixels, and how visible it is. */
+export interface DemoStage {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  opacity: number;
+}
 
 export class GameRenderer {
   private context: CanvasRenderingContext2D;
@@ -28,6 +31,8 @@ export class GameRenderer {
   private camera = 0;
   private landing: { id: number; age: number } | null = null;
   private effects: Effects;
+  private demo = false;
+  private theme: ColorTheme = 'night';
 
   constructor(private canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
@@ -52,7 +57,7 @@ export class GameRenderer {
     if (!top) return;
     const y = this.towerY(top.level);
     const center = top.x + top.width / 2;
-    const color = PALETTE[top.colorIndex % PALETTE.length][1];
+    const color = blockColor(top.colorIndex);
 
     if (event === 'place' || event === 'perfect') {
       this.landing = { id: top.id, age: 0 };
@@ -71,7 +76,7 @@ export class GameRenderer {
         this.towerY(slice.level),
         GAME_CONFIG.blockHeight,
         direction,
-        PALETTE[slice.colorIndex % PALETTE.length][1]
+        blockColor(slice.colorIndex)
       );
     } else if (event === 'gameover') {
       this.effects.addShake(14);
@@ -85,8 +90,14 @@ export class GameRenderer {
     }
   }
 
-  render(snapshot: GameSnapshot, dt: number, theme: ColorTheme): void {
+  render(snapshot: GameSnapshot, dt: number, theme: ColorTheme, stage?: DemoStage): void {
     const ctx = this.context;
+    this.theme = theme;
+    if (this.demo !== Boolean(stage)) {
+      this.demo = Boolean(stage);
+      this.effects.clear();
+      this.landing = null;
+    }
     const paused = snapshot.phase === 'paused';
     if (!this.reducedMotion && !paused) this.sceneTime += Math.min(dt, 0.05);
     this.updateCamera(snapshot, dt);
@@ -113,6 +124,12 @@ export class GameRenderer {
     ctx.save();
     const [shakeX, shakeY] = paused ? [0, 0] : this.effects.shakeOffset();
     ctx.translate(shakeX, shakeY);
+    if (stage) {
+      const scale = Math.min(stage.width / DEMO_WIDTH, stage.height / DEMO_HEIGHT, 1.5);
+      ctx.globalAlpha = stage.opacity;
+      ctx.translate(stage.left + (stage.width - DEMO_WIDTH * scale) / 2, stage.top + stage.height - DEMO_HEIGHT * scale);
+      ctx.scale(scale, scale);
+    }
     const foundationBlock = snapshot.blocks[0];
     if (foundationBlock) this.drawFoundation(foundationBlock, this.camera, theme);
     for (const block of snapshot.blocks) this.drawBlock(block, this.camera);
@@ -236,6 +253,7 @@ export class GameRenderer {
   }
 
   private screenY(level: number, cameraLevel: number): number {
+    if (this.demo) return DEMO_HEIGHT - DEMO_BASE - (level + 1) * GAME_CONFIG.blockHeight;
     const floor = this.height - Math.max(156, this.height * 0.18);
     return floor - (level - cameraLevel) * GAME_CONFIG.blockHeight;
   }
@@ -243,10 +261,10 @@ export class GameRenderer {
   private drawFoundation(block: Block, cameraLevel: number, theme: ColorTheme): void {
     const ctx = this.context;
     const y = this.screenY(block.level, cameraLevel) + GAME_CONFIG.blockHeight - 4;
-    if (y < -24 || y > this.height + 24) return;
+    if (!this.demo && (y < -24 || y > this.height + 24)) return;
     const overhang = Math.min(24, Math.max(14, block.width * 0.09));
     const x = Math.max(5, block.x - overhang);
-    const width = Math.min(this.width - x - 5, block.width + overhang * 2);
+    const width = Math.min((this.demo ? DEMO_WIDTH : this.width) - x - 5, block.width + overhang * 2);
     const height = 22;
     const gradient = ctx.createLinearGradient(x, y, x, y + height);
     gradient.addColorStop(0, theme === 'night' ? '#343a5a' : '#607f8d');
@@ -480,7 +498,7 @@ export class GameRenderer {
 
   private drawBlock(block: Block, cameraLevel: number, moving = false): void {
     const y = this.screenY(block.level, cameraLevel);
-    if (y < -GAME_CONFIG.blockHeight || y > this.height + GAME_CONFIG.blockHeight) return;
+    if (!this.demo && (y < -GAME_CONFIG.blockHeight || y > this.height + GAME_CONFIG.blockHeight)) return;
     const ctx = this.context;
     ctx.save();
     if (this.landing?.id === block.id && !this.reducedMotion) {
@@ -492,14 +510,10 @@ export class GameRenderer {
       ctx.scale(1 + squash * 0.18, 1 - squash);
       ctx.translate(-center, -bottom);
     }
-    this.drawBuildingFloor(
-      block.x,
-      y,
-      block.width,
-      GAME_CONFIG.blockHeight - 3,
-      block.colorIndex,
-      moving
-    );
+    drawFloor(ctx, {
+      x: block.x, y, width: block.width, height: GAME_CONFIG.blockHeight,
+      colorIndex: block.colorIndex, moving, theme: this.theme, time: this.sceneTime
+    });
     if (block.perfect) {
       ctx.fillStyle = PERFECT_COLOR;
       ctx.shadowColor = PERFECT_COLOR;
@@ -517,85 +531,11 @@ export class GameRenderer {
     ctx.translate(slice.x + slice.width / 2, y + GAME_CONFIG.blockHeight / 2);
     ctx.rotate(slice.rotation);
     ctx.globalAlpha = Math.max(0, 1 - slice.age / GAME_CONFIG.sliceLifetime);
-    this.drawBuildingFloor(
-      -slice.width / 2,
-      -GAME_CONFIG.blockHeight / 2,
-      slice.width,
-      GAME_CONFIG.blockHeight - 3,
-      slice.colorIndex,
-      false
-    );
+    drawFloor(ctx, {
+      x: -slice.width / 2, y: -GAME_CONFIG.blockHeight / 2, width: slice.width, height: GAME_CONFIG.blockHeight,
+      colorIndex: slice.colorIndex, moving: false, theme: this.theme, time: this.sceneTime
+    });
     ctx.restore();
-  }
-
-  private drawBuildingFloor(
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-    colorIndex: number,
-    moving: boolean
-  ): void {
-    const ctx = this.context;
-    const [start, end] = PALETTE[colorIndex % PALETTE.length];
-    const facade = ctx.createLinearGradient(x, y, x + width, y + height);
-    facade.addColorStop(0, start);
-    facade.addColorStop(0.58, end);
-    facade.addColorStop(1, start);
-
-    ctx.shadowColor = moving ? `${end}99` : 'rgba(0, 0, 0, 0.45)';
-    ctx.shadowBlur = moving ? 18 : 11;
-    ctx.shadowOffsetY = 6;
-    this.roundedRect(x, y, width, height, 4);
-    ctx.fillStyle = facade;
-    ctx.fill();
-    ctx.shadowColor = 'transparent';
-
-    ctx.save();
-    this.roundedRect(x, y, width, height, 4);
-    ctx.clip();
-
-    const shade = ctx.createLinearGradient(x, y, x, y + height);
-    shade.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
-    shade.addColorStop(0.22, 'rgba(255, 255, 255, 0)');
-    shade.addColorStop(1, 'rgba(3, 7, 22, 0.32)');
-    ctx.fillStyle = shade;
-    ctx.fillRect(x, y, width, height);
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
-    ctx.fillRect(x, y, width, 2);
-    ctx.fillStyle = 'rgba(3, 6, 20, 0.32)';
-    ctx.fillRect(x, y + height - 3, width, 3);
-    ctx.fillRect(x + width - Math.min(5, width * 0.12), y, Math.min(5, width * 0.12), height);
-
-    const horizontalPadding = 7;
-    const availableWidth = Math.max(0, width - horizontalPadding * 2);
-    const windowCount = Math.floor(availableWidth / 14);
-    if (windowCount > 0 && width >= 20) {
-      const cellWidth = availableWidth / windowCount;
-      const windowWidth = Math.min(6, cellWidth * 0.5);
-      const windowRows = Math.max(2, Math.floor((height - 7) / 8));
-      for (let row = 0; row < windowRows; row += 1) {
-        for (let column = 0; column < windowCount; column += 1) {
-          const lit = (colorIndex + column * 3 + row) % 5 !== 0;
-          ctx.fillStyle = lit
-            ? row === 0 ? 'rgba(255, 238, 170, 0.88)' : 'rgba(176, 244, 255, 0.78)'
-            : 'rgba(7, 13, 35, 0.62)';
-          ctx.fillRect(
-            x + horizontalPadding + column * cellWidth + (cellWidth - windowWidth) / 2,
-            y + 6 + row * 8,
-            windowWidth,
-            4
-          );
-        }
-      }
-    }
-    ctx.restore();
-
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.lineWidth = 0.8;
-    this.roundedRect(x + 0.4, y + 0.4, Math.max(0, width - 0.8), Math.max(0, height - 0.8), 4);
-    ctx.stroke();
   }
 
   private roundedRect(x: number, y: number, width: number, height: number, radius: number): void {
