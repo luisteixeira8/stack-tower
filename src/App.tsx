@@ -53,14 +53,13 @@ export function App() {
     if (channel === 'hapticsEnabled') return;
     if (enabled) await audioService.unlock().catch(() => undefined);
     if (channel === 'musicEnabled') audioService.setMusicEnabled(enabled);
-    if (channel === 'ambientEnabled') audioService.setAmbientEnabled(enabled, stats.theme);
+    if (channel === 'ambientEnabled') audioService.setAmbientEnabled(enabled);
   };
 
   const toggleTheme = () => {
     const next = { ...stats, theme: stats.theme === 'night' ? 'day' as const : 'night' as const };
     setStats(next);
     saveStats(next);
-    audioService.setAmbientEnabled(next.ambientEnabled, next.theme);
   };
 
   const handleStart = () => {
@@ -130,6 +129,7 @@ export function App() {
               <span className="hint-line">3 perfects in a row earn a power-up</span>
             </div>
           </div>
+          <p className="credit">Made by <a href="https://luisteixeira8.dev" target="_blank" rel="noopener">Luís Teixeira</a></p>
         </section>
       )}
 

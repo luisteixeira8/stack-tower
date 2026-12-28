@@ -8,8 +8,8 @@ interface SoundToggleProps {
 }
 
 const CHANNELS: Array<{ key: keyof SoundPreferences; label: string; detail: string }> = [
-  { key: 'musicEnabled', label: 'Music', detail: 'Background melody' },
-  { key: 'ambientEnabled', label: 'City', detail: 'Urban ambience' },
+  { key: 'musicEnabled', label: 'Music', detail: 'Grows with your tower' },
+  { key: 'ambientEnabled', label: 'Ambience', detail: 'City, wind, and space' },
   { key: 'effectsEnabled', label: 'Blocks', detail: 'Moves and records' },
   { key: 'hapticsEnabled', label: 'Vibration', detail: 'Feel every block' }
 ];
