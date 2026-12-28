@@ -96,7 +96,7 @@ The workflow installs dependencies, runs tests and type checking, builds the app
 
 ### Renaming the repository
 
-No paths need to be edited manually. During production builds, `vite.config.ts` reads `GITHUB_REPOSITORY` and calculates the base path for Vite, the manifest, and the service worker. Local development continues to use `/`.
+No paths need to be edited manually. During production builds, `vite.config.ts` reads `GITHUB_REPOSITORY` and calculates the base path for Vite, the manifest, and the service worker. Local development and Vercel builds use `/`.
 
 ## Possible next steps
 
