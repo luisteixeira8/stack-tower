@@ -22,6 +22,7 @@ A mobile-first precision game. Stop each moving floor at the right moment, trim 
 - Separate controls for music, ambience, and block effects
 - Vibration feedback on devices that support it
 - A menu where a demo tower builds itself
+- Illustrated instructions, available from the menu and while paused
 - Pause, local high scores, and Web Share API support
 - Installable PWA with offline support after the first visit
 - Safe-area support, portrait-first layout, and reduced-motion mode

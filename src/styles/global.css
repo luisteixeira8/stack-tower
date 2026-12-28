@@ -303,6 +303,44 @@ button:focus-visible, a:focus-visible { outline: 3px solid #70e6ec; outline-offs
 .app--day .challenge-list .is-done b { color: #08684a; }
 .modal .challenge-list { margin: 16px 0; padding: 13px 14px; border-radius: 16px; background: rgba(127, 140, 190, .13); }
 
+.help-link { grid-column: 1 / -1; justify-self: center; min-height: 36px; padding: 6px 14px; border: 0; color: inherit; background: none; font-size: .8rem; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.help {
+  width: min(100% - 28px, 440px);
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  color: #f7f7ff;
+  background: #1a1e40;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .4);
+  animation: modal-in 280ms cubic-bezier(.18,.8,.32,1);
+}
+.help::backdrop { background: rgba(5, 7, 17, .66); }
+.app--day .help { color: #18283e; background: #eef6fa; }
+.help-content { padding: 24px; }
+.help h2 { margin: 0 0 16px; font-size: 1.9rem; letter-spacing: -.045em; }
+.help h2:focus { outline: none; }
+.help h3 { margin: 0 0 3px; font-size: .95rem; }
+.help p, .help-powers { margin: 0; color: #b9b9d0; font-size: .85rem; line-height: 1.45; }
+.app--day .help p, .app--day .help-powers { color: #405b73; }
+.help-steps, .help-powers { display: grid; padding: 0; list-style: none; }
+.help-steps { gap: 14px; margin: 0 0 20px; }
+.help-steps li { display: flex; align-items: center; gap: 14px; }
+.help-steps svg { width: 82px; flex: 0 0 auto; border-radius: 13px; background: rgba(127, 140, 190, .18); }
+.help .block { fill: #7357ee; }
+.help .block--new { fill: #3599dc; }
+.help .block--cut { fill: #3599dc; opacity: .55; }
+.help .line { fill: none; stroke: currentColor; stroke-width: 1.3; opacity: .6; }
+.help .glow { fill: none; stroke: #edab3c; stroke-width: 1.8; }
+.help-powers { gap: 8px; margin: 8px 0 20px; }
+.help-powers li { display: flex; align-items: center; gap: 10px; }
+.help-powers svg { width: 32px; height: 32px; flex: 0 0 auto; padding: 7px; border-radius: 10px; fill: var(--tone); background: #11163a; }
+.help-powers b { color: #fff; }
+.app--day .help-powers b { color: #18283e; }
+.help-powers kbd { margin-left: auto; }
+.help .button { justify-content: center; width: 100%; margin-top: 20px; }
+
 .toast { padding: 8px 14px; border-radius: 999px; color: #fff; background: rgba(20, 25, 58, .88); box-shadow: 0 8px 26px rgba(0, 0, 0, .28); font-size: .78rem; font-weight: 750; text-align: center; animation: toast-in 260ms cubic-bezier(.18,.8,.32,1.2); }
 .toast--reward { color: #3a2a05; background: linear-gradient(105deg, #ffe28a, #ffc14e); }
 

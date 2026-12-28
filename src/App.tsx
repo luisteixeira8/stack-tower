@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from './components/Button/Button';
 import { ChallengeList } from './components/ChallengeList/ChallengeList';
+import { HowToPlay } from './components/HowToPlay/HowToPlay';
 import { PowerUpBar, PowerUpIcon } from './components/PowerUpBar/PowerUpBar';
 import { ScoreDisplay } from './components/ScoreDisplay/ScoreDisplay';
 import { SoundToggle } from './components/SoundToggle/SoundToggle';
@@ -25,6 +26,7 @@ export function App() {
   };
   const { canvasRef, stageRef, snapshot, perfectVisible, toasts, start, place, activatePowerUp, togglePause, showMenu } = useGame(soundPreferences, stats.theme);
   const previousPhase = useRef(snapshot.phase);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [isNewRecord, setIsNewRecord] = useState(false);
 
   useEffect(() => {
@@ -139,6 +141,7 @@ export function App() {
                 ))}
               </ul>
             </div>
+            <button className="help-link" type="button" onClick={() => setHelpOpen(true)}>How to play</button>
           </div>
           <p className="credit">Made by <a href="https://luisteixeira8.dev" target="_blank" rel="noopener">Luís Teixeira</a></p>
         </section>
@@ -201,7 +204,10 @@ export function App() {
             <ChallengeList challenges={snapshot.challenges} />
             <Button onClick={togglePause}>Resume</Button>
             <Button variant="secondary" onClick={handleStart}>Restart</Button>
-            <Button variant="ghost" onClick={showMenu}>Back to menu</Button>
+            <div className="split-actions">
+              <Button variant="ghost" onClick={() => setHelpOpen(true)}>How to play</Button>
+              <Button variant="ghost" onClick={showMenu}>Back to menu</Button>
+            </div>
           </section>
         </div>
       )}
@@ -231,6 +237,8 @@ export function App() {
           </section>
         </div>
       )}
+
+      {helpOpen && <HowToPlay onClose={() => setHelpOpen(false)} />}
     </main>
   );
 }
