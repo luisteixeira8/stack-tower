@@ -17,15 +17,15 @@ describe('storageService', () => {
   });
 
   it('persiste a melhor pontuação', () => {
-    saveStats({ bestScore: 42, musicEnabled: false, ambientEnabled: true, effectsEnabled: false, theme: 'day', totalGames: 3, bestStreak: 5, lastPlayedAt: 10 });
-    expect(loadStats()).toMatchObject({ bestScore: 42, musicEnabled: false, ambientEnabled: true, effectsEnabled: false, theme: 'day', bestStreak: 5 });
+    saveStats({ bestScore: 42, bestHeight: 30, challengesCompleted: 4, hapticsEnabled: false, musicEnabled: false, ambientEnabled: true, effectsEnabled: false, theme: 'day', totalGames: 3, bestStreak: 5, lastPlayedAt: 10 });
+    expect(loadStats()).toMatchObject({ bestScore: 42, bestHeight: 30, challengesCompleted: 4, hapticsEnabled: false, musicEnabled: false, ambientEnabled: true, effectsEnabled: false, theme: 'day', bestStreak: 5 });
   });
 
   it('não falha quando o armazenamento está indisponível', () => {
     const spy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new Error('indisponível');
     });
-    expect(() => saveStats({ bestScore: 1, musicEnabled: true, ambientEnabled: true, effectsEnabled: true, theme: 'night', totalGames: 1, bestStreak: 0, lastPlayedAt: null })).not.toThrow();
+    expect(() => saveStats({ bestScore: 1, bestHeight: 1, challengesCompleted: 0, hapticsEnabled: true, musicEnabled: true, ambientEnabled: true, effectsEnabled: true, theme: 'night', totalGames: 1, bestStreak: 0, lastPlayedAt: null })).not.toThrow();
     spy.mockRestore();
   });
 });

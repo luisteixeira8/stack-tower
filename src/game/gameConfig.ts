@@ -11,7 +11,13 @@ export const GAME_CONFIG = {
   cameraStartLevel: 5,
   visibleLevels: 8,
   sliceGravity: 920,
-  sliceLifetime: 1.4
+  sliceLifetime: 1.4,
+  perfectsPerPowerUp: 3,
+  maxPerPowerUp: 2,
+  slowDuration: 5,
+  slowFactor: 0.45,
+  widenRatio: 0.3,
+  challengeBonus: 5
 } as const;
 
 export function getInitialBlockWidth(worldWidth: number): number {

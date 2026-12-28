@@ -8,12 +8,17 @@ A mobile-first precision game. Stop each moving floor at the right moment, trim 
 
 ## Features
 
-- Touch, mouse, Space, and Enter controls
+- Touch, mouse, Space, and Enter controls, with keys 1, 2, and 3 for power-ups
 - Precise overlap detection with falling cut sections
 - Perfect placements, streak bonuses, particles, and sound feedback
-- Increasing speed, vertical camera movement, and instant restarts
+- Three power-ups earned with perfect streaks: Slow, Widen, and Shield
+- Three challenges per game that get harder as you complete more
+- A sky that changes as you climb: city, clouds, stratosphere, and space
+- A line on the tower that marks your tallest climb
+- Increasing speed, smooth camera movement, and instant restarts
 - Day and night themes with an animated city backdrop
 - Separate controls for music, city ambience, and block effects
+- Vibration feedback on devices that support it
 - Pause, local high scores, and Web Share API support
 - Installable PWA with offline support after the first visit
 - Safe-area support, portrait-first layout, and reduced-motion mode
@@ -45,9 +50,9 @@ npm run dev
 ```text
 src/
 ├── components/       Reusable interface components
-├── game/             Engine, collision, difficulty, scoring, and Canvas
+├── game/             Engine, rules, power-ups, challenges, sky, effects, and Canvas
 ├── hooks/            React integration and game lifecycle
-├── services/         Audio, storage, and sharing
+├── services/         Audio, vibration, storage, and sharing
 ├── styles/           Visual identity and responsive layout
 ├── types/            Shared TypeScript domain types
 ├── App.tsx            Interface states and composition
@@ -59,7 +64,7 @@ The `GameEngine` keeps frame-by-frame state outside React. `requestAnimationFram
 ## Technical decisions
 
 - **Canvas 2D:** predictable animation performance with direct drawing control.
-- **Pure game modules:** collision, difficulty, and scoring are deterministic and unit tested.
+- **Pure game modules:** collision, difficulty, scoring, challenges, and power-up rules are deterministic and unit tested.
 - **Defensive persistence:** stored data is validated and safely migrated from older formats.
 - **Procedural audio:** music, city ambience, and effects use one reusable `AudioContext` with no external audio files.
 - **No router:** the game has one logical screen and works directly inside a GitHub Pages subdirectory.
@@ -72,7 +77,7 @@ The animation loop is cancelled on unmount, gameplay pauses when the page become
 
 ## Tests
 
-The test suite covers overlap calculations, left and right cuts, perfect placement, game over, difficulty progression, scoring, engine lifecycle, and invalid or unavailable storage.
+The test suite covers overlap calculations, left and right cuts, perfect placement, game over, difficulty progression, scoring, power-ups, challenges, sky zones, engine lifecycle, and invalid or unavailable storage.
 
 ```bash
 npm run test:run

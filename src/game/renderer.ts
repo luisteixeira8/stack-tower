@@ -1,5 +1,7 @@
 import { GAME_CONFIG } from './gameConfig';
-import type { Block, ColorTheme, FallingSlice, GameSnapshot } from '../types/game';
+import { Effects } from './effects';
+import { drawSky, seeded } from './sky';
+import type { Block, ColorTheme, FallingSlice, GameEvent, GameEventDetail, GameSnapshot } from '../types/game';
 
 const PALETTE = [
   ['#6f52ff', '#9b78ff'],
@@ -12,30 +14,27 @@ const PALETTE = [
   ['#f1558c', '#c95dff']
 ] as const;
 
-interface Particle {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  life: number;
-  color: string;
-}
+const LANDING_TIME = 0.24;
+const PERFECT_COLOR = '#ffe28a';
 
 export class GameRenderer {
   private context: CanvasRenderingContext2D;
   private width = 0;
   private height = 0;
   private dpr = 1;
-  private particles: Particle[] = [];
-  private lastPerfectLevel = -1;
   private reducedMotion = false;
   private sceneTime = 0;
+  /** Camera position in levels. It eases towards the level the engine asks for. */
+  private camera = 0;
+  private landing: { id: number; age: number } | null = null;
+  private effects: Effects;
 
   constructor(private canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas 2D is not available');
     this.context = context;
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.effects = new Effects(this.reducedMotion);
   }
 
   resize(width: number, height: number): void {
@@ -44,37 +43,200 @@ export class GameRenderer {
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.canvas.width = Math.round(width * this.dpr);
     this.canvas.height = Math.round(height * this.dpr);
-    this.canvas.style.width = `${width}px`;
-    this.canvas.style.height = `${height}px`;
     this.context.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+  }
+
+  /** Starts the visual feedback for something that has just happened in the engine. */
+  handleEvent(event: GameEvent, detail: GameEventDetail, snapshot: GameSnapshot): void {
+    const top = snapshot.blocks[snapshot.blocks.length - 1];
+    if (!top) return;
+    const y = this.towerY(top.level);
+    const center = top.x + top.width / 2;
+    const color = PALETTE[top.colorIndex % PALETTE.length][1];
+
+    if (event === 'place' || event === 'perfect') {
+      this.landing = { id: top.id, age: 0 };
+      this.effects.dust(top.x, y + GAME_CONFIG.blockHeight, top.width);
+      const perfect = event === 'perfect';
+      if (perfect) {
+        this.effects.perfect(top.x, y, top.width, GAME_CONFIG.blockHeight - 3, snapshot.streak, PERFECT_COLOR);
+      }
+      this.effects.popup(center, y - 8, `+${detail.points ?? 1}`, perfect ? PERFECT_COLOR : '#ffffff');
+    } else if (event === 'cut' && detail.slice) {
+      const { slice } = detail;
+      const direction = slice.velocityX < 0 ? -1 : 1;
+      this.effects.addShake(2 + Math.min(7, slice.width * 0.07));
+      this.effects.debris(
+        direction > 0 ? slice.x : slice.x + slice.width,
+        this.towerY(slice.level),
+        GAME_CONFIG.blockHeight,
+        direction,
+        PALETTE[slice.colorIndex % PALETTE.length][1]
+      );
+    } else if (event === 'gameover') {
+      this.effects.addShake(14);
+    } else if (event === 'rescued') {
+      this.effects.addShake(7);
+      this.effects.perfect(top.x, y, top.width, GAME_CONFIG.blockHeight - 3, 6, '#7cebff');
+    } else if (event === 'powerup-used' && detail.powerUp !== 'slow') {
+      this.effects.perfect(top.x, y, top.width, GAME_CONFIG.blockHeight - 3, 3, detail.powerUp === 'shield' ? '#7cebff' : color);
+    } else if (event === 'challenge' || event === 'new-height') {
+      this.effects.confetti(center, y);
+    }
   }
 
   render(snapshot: GameSnapshot, dt: number, theme: ColorTheme): void {
     const ctx = this.context;
-    if (!this.reducedMotion && snapshot.phase !== 'paused') {
-      this.sceneTime += Math.min(dt, 0.05);
+    const paused = snapshot.phase === 'paused';
+    if (!this.reducedMotion && !paused) this.sceneTime += Math.min(dt, 0.05);
+    this.updateCamera(snapshot, dt);
+    if (!paused) {
+      this.effects.update(dt);
+      if (this.landing) {
+        this.landing.age += dt;
+        if (this.landing.age > LANDING_TIME) this.landing = null;
+      }
     }
+
     ctx.clearRect(0, 0, this.width, this.height);
+    drawSky(ctx, {
+      width: this.width,
+      height: this.height,
+      altitude: this.camera,
+      time: this.sceneTime,
+      theme,
+      reducedMotion: this.reducedMotion
+    });
     this.drawCity(theme);
     this.drawAtmosphere(snapshot.perfectFlash, theme);
 
+    ctx.save();
+    const [shakeX, shakeY] = paused ? [0, 0] : this.effects.shakeOffset();
+    ctx.translate(shakeX, shakeY);
     const foundationBlock = snapshot.blocks[0];
-    if (foundationBlock) this.drawFoundation(foundationBlock, snapshot.cameraLevel, theme);
-    for (const block of snapshot.blocks) this.drawBlock(block, snapshot.cameraLevel);
-    if (snapshot.movingBlock) this.drawBlock(snapshot.movingBlock, snapshot.cameraLevel, true);
-    for (const slice of snapshot.slices) this.drawSlice(slice, snapshot.cameraLevel);
-
-    const top = snapshot.blocks[snapshot.blocks.length - 1];
-    if (snapshot.perfectFlash > 0.9 && top && top.level !== this.lastPerfectLevel) {
-      this.lastPerfectLevel = top.level;
-      this.spawnParticles(top, snapshot.cameraLevel);
+    if (foundationBlock) this.drawFoundation(foundationBlock, this.camera, theme);
+    for (const block of snapshot.blocks) this.drawBlock(block, this.camera);
+    if (snapshot.recordHeight > 0) this.drawRecordLine(snapshot);
+    if (snapshot.movingBlock) {
+      this.drawCable(snapshot.movingBlock, theme);
+      this.drawBlock(snapshot.movingBlock, this.camera, true);
+      if (snapshot.shieldActive) this.drawShield(snapshot.movingBlock);
+      if (snapshot.slowRemaining > 0) this.drawSlowTimer(snapshot.movingBlock, snapshot.slowRemaining);
     }
-    this.updateParticles(dt);
-    this.drawParticles();
+    for (const slice of snapshot.slices) this.drawSlice(slice, this.camera);
+    ctx.translate(0, this.camera * GAME_CONFIG.blockHeight);
+    this.effects.draw(ctx);
+    ctx.restore();
+
+    if (snapshot.slowRemaining > 0) this.drawSlowVignette(snapshot.slowRemaining);
+  }
+
+  private updateCamera(snapshot: GameSnapshot, dt: number): void {
+    const newGame = snapshot.phase === 'playing' && snapshot.height === 0;
+    if (newGame && this.camera > 0) {
+      this.camera = 0;
+      this.effects.clear();
+    } else if (this.reducedMotion) {
+      this.camera = snapshot.cameraLevel;
+    } else if (snapshot.phase !== 'paused') {
+      this.camera += (snapshot.cameraLevel - this.camera) * (1 - Math.exp(-7 * dt));
+      if (Math.abs(snapshot.cameraLevel - this.camera) < 0.001) this.camera = snapshot.cameraLevel;
+    }
+  }
+
+  /** Vertical position of a level before the camera is applied. */
+  private towerY(level: number): number {
+    return this.screenY(level, 0);
+  }
+
+  private drawCable(block: Block, theme: ColorTheme): void {
+    const ctx = this.context;
+    const y = this.screenY(block.level, this.camera);
+    const center = block.x + block.width / 2;
+    const reach = Math.min(26, block.width * 0.32);
+    ctx.save();
+    ctx.strokeStyle = theme === 'night' || this.camera > 20 ? 'rgba(205, 214, 255, 0.42)' : 'rgba(30, 62, 88, 0.45)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(center, 0);
+    ctx.lineTo(center, y - 18);
+    ctx.lineTo(center - reach, y);
+    ctx.moveTo(center, y - 18);
+    ctx.lineTo(center + reach, y);
+    ctx.stroke();
+    ctx.fillStyle = '#ffb84d';
+    ctx.beginPath();
+    ctx.roundRect(center - 5, y - 23, 10, 7, 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawRecordLine(snapshot: GameSnapshot): void {
+    const y = this.screenY(snapshot.recordHeight, this.camera);
+    if (y < 0 || y > this.height) return;
+    const ctx = this.context;
+    const label = `BEST ${snapshot.recordHeight}`;
+    ctx.save();
+    ctx.globalAlpha = snapshot.height > snapshot.recordHeight ? 0.45 : 0.95;
+    ctx.font = '800 10px Inter, ui-sans-serif, -apple-system, "Segoe UI", sans-serif';
+    const labelWidth = ctx.measureText(label).width + 14;
+    ctx.strokeStyle = PERFECT_COLOR;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.moveTo(labelWidth + 12, y);
+    ctx.lineTo(this.width, y);
+    ctx.stroke();
+    ctx.fillStyle = PERFECT_COLOR;
+    ctx.beginPath();
+    ctx.roundRect(8, y - 9, labelWidth, 18, 9);
+    ctx.fill();
+    ctx.fillStyle = '#3a2a05';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 15, y + 0.5);
+    ctx.restore();
+  }
+
+  private drawShield(block: Block): void {
+    const ctx = this.context;
+    const pulse = 0.65 + Math.sin(this.sceneTime * 5) * 0.2;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = '#7cebff';
+    ctx.shadowColor = '#7cebff';
+    ctx.shadowBlur = 14;
+    ctx.lineWidth = 2;
+    this.roundedRect(block.x - 5, this.screenY(block.level, this.camera) - 5, block.width + 10, GAME_CONFIG.blockHeight + 7, 9);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawSlowTimer(block: Block, remaining: number): void {
+    const ctx = this.context;
+    const y = this.screenY(block.level, this.camera) - 32;
+    const x = block.x + block.width / 2 - 32;
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 12, 34, 0.55)';
+    this.roundedRect(x, y, 64, 5, 3);
+    ctx.fill();
+    ctx.fillStyle = '#9ad0ff';
+    this.roundedRect(x, y, 64 * (remaining / GAME_CONFIG.slowDuration), 5, 3);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawSlowVignette(remaining: number): void {
+    const ctx = this.context;
+    const radius = Math.hypot(this.width, this.height) / 2;
+    const vignette = ctx.createRadialGradient(this.width / 2, this.height / 2, radius * 0.45, this.width / 2, this.height / 2, radius);
+    vignette.addColorStop(0, 'rgba(70, 140, 255, 0)');
+    vignette.addColorStop(1, `rgba(70, 140, 255, ${0.42 * Math.min(1, remaining * 2)})`);
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, this.width, this.height);
   }
 
   private screenY(level: number, cameraLevel: number): number {
-    const floor = this.height - Math.max(104, this.height * 0.14);
+    const floor = this.height - Math.max(156, this.height * 0.18);
     return floor - (level - cameraLevel) * GAME_CONFIG.blockHeight;
   }
 
@@ -119,55 +281,24 @@ export class GameRenderer {
     glow.addColorStop(0, theme === 'night'
       ? `rgba(90, 77, 218, ${0.10 + flash * 0.08})`
       : `rgba(255, 255, 255, ${0.08 + flash * 0.1})`);
-    glow.addColorStop(1, theme === 'night' ? 'rgba(9, 11, 24, 0)' : 'rgba(162, 220, 255, 0)');
+    glow.addColorStop(1, theme === 'night' ? 'rgba(90, 77, 218, 0)' : 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, this.width, this.height);
   }
 
   private drawCity(theme: ColorTheme): void {
     const ctx = this.context;
-    const horizon = this.height * 0.78;
+    const climbed = this.camera * GAME_CONFIG.blockHeight;
+    // Nearer layers sink faster than distant ones as the tower climbs.
+    const sink = (depth: number) => this.height * 0.78 + climbed * depth;
+    const horizon = sink(0.34);
+    if (sink(0.12) - 90 > this.height) return;
 
     ctx.save();
-    const skyGlow = ctx.createRadialGradient(
-      this.width * 0.76,
-      horizon * 0.34,
-      5,
-      this.width * 0.76,
-      horizon * 0.34,
-      this.width * 0.7
-    );
-    skyGlow.addColorStop(0, theme === 'night' ? 'rgba(104, 108, 218, 0.18)' : 'rgba(255, 239, 156, 0.5)');
-    if (theme === 'day') skyGlow.addColorStop(0.42, 'rgba(255, 246, 204, 0.13)');
-    skyGlow.addColorStop(1, theme === 'night' ? 'rgba(9, 11, 24, 0)' : 'rgba(139, 206, 246, 0)');
-    ctx.fillStyle = skyGlow;
-    ctx.fillRect(0, 0, this.width, horizon);
-
-    this.drawSkyDetails(theme, horizon);
-
-    ctx.globalAlpha = theme === 'night' ? 0.72 : 0.9;
-    ctx.fillStyle = theme === 'night' ? '#b9c7ff' : '#fff1a8';
-    ctx.beginPath();
-    ctx.arc(this.width * 0.78, Math.max(88, this.height * 0.16), theme === 'night' ? 20 : 25, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowColor = theme === 'night' ? '#8299ff' : '#ffd45e';
-    ctx.shadowBlur = theme === 'night' ? 34 : 50;
-    ctx.fill();
-    ctx.shadowColor = 'transparent';
-
-    if (theme === 'night') {
-      ctx.globalAlpha = 0.42;
-      ctx.fillStyle = '#8d9bd6';
-      ctx.beginPath();
-      ctx.arc(this.width * 0.78 - 7, Math.max(88, this.height * 0.16) - 4, 3, 0, Math.PI * 2);
-      ctx.arc(this.width * 0.78 + 6, Math.max(88, this.height * 0.16) + 5, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    this.drawSkylineLayer(horizon - 6, 0.2, 26, 62, theme === 'night' ? '#242947' : '#b7d2da', theme === 'night' ? 0.2 : 0.32, 1, theme);
-    this.drawSkylineLayer(horizon + 13, 0.29, 42, 104, theme === 'night' ? '#191e3a' : '#8db4c0', theme === 'night' ? 0.34 : 0.44, 2, theme);
-    this.drawSkylineLayer(horizon + 36, 0.4, 60, 150, theme === 'night' ? '#11172f' : '#638fa0', theme === 'night' ? 0.5 : 0.58, 3, theme);
-    this.drawSkylineLayer(horizon + 66, 0.52, 82, 205, theme === 'night' ? '#0a1025' : '#3f6b7d', theme === 'night' ? 0.72 : 0.76, 5, theme);
+    this.drawSkylineLayer(sink(0.12) - 6, 0.2, 26, 62, theme === 'night' ? '#242947' : '#b7d2da', theme === 'night' ? 0.2 : 0.32, 1, theme);
+    this.drawSkylineLayer(sink(0.17) + 13, 0.29, 42, 104, theme === 'night' ? '#191e3a' : '#8db4c0', theme === 'night' ? 0.34 : 0.44, 2, theme);
+    this.drawSkylineLayer(sink(0.24) + 36, 0.4, 60, 150, theme === 'night' ? '#11172f' : '#638fa0', theme === 'night' ? 0.5 : 0.58, 3, theme);
+    this.drawSkylineLayer(sink(0.34) + 66, 0.52, 82, 205, theme === 'night' ? '#0a1025' : '#3f6b7d', theme === 'night' ? 0.72 : 0.76, 5, theme);
 
     const haze = ctx.createLinearGradient(0, horizon - 125, 0, horizon + 70);
     haze.addColorStop(0, theme === 'night' ? 'rgba(76, 89, 180, 0)' : 'rgba(220, 244, 255, 0)');
@@ -175,6 +306,12 @@ export class GameRenderer {
     haze.addColorStop(1, theme === 'night' ? 'rgba(9, 11, 24, 0)' : 'rgba(142, 202, 234, 0)');
     ctx.fillStyle = haze;
     ctx.fillRect(0, horizon - 125, this.width, 195);
+
+    const ground = ctx.createLinearGradient(0, horizon + 64, 0, horizon + 230);
+    ground.addColorStop(0, theme === 'night' ? '#131735' : '#7fa7b3');
+    ground.addColorStop(1, theme === 'night' ? '#080a1b' : '#50798a');
+    ctx.fillStyle = ground;
+    ctx.fillRect(0, horizon + 64, this.width, Math.max(0, this.height - horizon - 64));
 
     this.drawCityTraffic(theme, horizon);
 
@@ -194,8 +331,8 @@ export class GameRenderer {
     ctx.save();
     for (let index = 0; index < 7; index += 1) {
       const direction = index % 2 === 0 ? 1 : -1;
-      const speed = 14 + this.seeded(index, 73) * 24;
-      const progress = (this.seeded(index, 79) * travel + this.sceneTime * speed) % travel;
+      const speed = 14 + seeded(index, 73) * 24;
+      const progress = (seeded(index, 79) * travel + this.sceneTime * speed) % travel;
       const x = direction === 1 ? progress - 45 : this.width - progress + 45;
       const y = horizon + 46 + (index % 3) * 7;
 
@@ -219,67 +356,6 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  private drawSkyDetails(theme: ColorTheme, horizon: number): void {
-    const ctx = this.context;
-    if (theme === 'night') {
-      for (let index = 0; index < 34; index += 1) {
-        const x = this.seeded(index * 5, 11) * this.width;
-        const y = 28 + this.seeded(index * 9, 17) * horizon * 0.58;
-        const radius = 0.55 + this.seeded(index, 23) * 1.05;
-        const twinkle = this.reducedMotion ? 0 : Math.sin(this.sceneTime * (0.8 + index % 4) + index) * 0.14;
-        ctx.globalAlpha = Math.max(0.12, 0.32 + this.seeded(index, 29) * 0.34 + twinkle);
-        ctx.fillStyle = index % 6 === 0 ? '#b7eaff' : '#d8ddff';
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      return;
-    }
-
-    const cloudTravel = this.width + 150;
-    for (let index = 0; index < 6; index += 1) {
-      const cloudSpeed = 5 + this.seeded(index, 59) * 8;
-      const initialX = this.seeded(index * 3, 31) * cloudTravel;
-      const x = this.reducedMotion
-        ? initialX - 75
-        : (initialX + this.sceneTime * cloudSpeed) % cloudTravel - 75;
-      const y = 65 + this.seeded(index * 7, 37) * horizon * 0.35 + Math.sin(this.sceneTime * 0.18 + index) * 2;
-      const scale = 0.7 + this.seeded(index, 41) * 0.65;
-      ctx.globalAlpha = 0.1;
-      ctx.fillStyle = '#477f9f';
-      ctx.beginPath();
-      ctx.ellipse(x + 3, y + 5, 35 * scale, 8 * scale, 0, 0, Math.PI * 2);
-      ctx.ellipse(x - 16 * scale, y + 6, 20 * scale, 6 * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.36;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.ellipse(x, y, 34 * scale, 8 * scale, 0, 0, Math.PI * 2);
-      ctx.ellipse(x - 7 * scale, y - 5 * scale, 17 * scale, 10 * scale, 0, 0, Math.PI * 2);
-      ctx.ellipse(x - 18 * scale, y + 2, 20 * scale, 6 * scale, 0, 0, Math.PI * 2);
-      ctx.ellipse(x + 24 * scale, y + 3, 24 * scale, 6 * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.globalAlpha = 0.32;
-    ctx.strokeStyle = '#315c75';
-    ctx.lineWidth = 1.2;
-    for (let index = 0; index < 4; index += 1) {
-      const birdTravel = this.width + 80;
-      const birdSpeed = 17 + this.seeded(index, 61) * 15;
-      const x = this.reducedMotion
-        ? this.width * (0.12 + index * 0.18)
-        : (this.seeded(index, 67) * birdTravel + this.sceneTime * birdSpeed) % birdTravel - 40;
-      const y = horizon * (0.28 + this.seeded(index, 53) * 0.18) + Math.sin(this.sceneTime * 1.3 + index) * 3;
-      const wing = this.reducedMotion ? 4 : 3 + Math.sin(this.sceneTime * 5.5 + index * 1.7) * 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x + 5, y - wing, x + 10, y);
-      ctx.quadraticCurveTo(x + 15, y - wing, x + 20, y);
-      ctx.stroke();
-    }
-  }
-
   private drawSkylineLayer(
     baseline: number,
     widthRatio: number,
@@ -290,6 +366,7 @@ export class GameRenderer {
     seed: number,
     theme: ColorTheme
   ): void {
+    if (baseline - maxHeight - 24 > this.height) return;
     const ctx = this.context;
     const averageWidth = Math.max(30, this.width * widthRatio * 0.22);
     let x = -averageWidth;
@@ -297,11 +374,11 @@ export class GameRenderer {
     ctx.globalAlpha = opacity;
 
     while (x < this.width + averageWidth) {
-      const variation = this.seeded(index, seed);
+      const variation = seeded(index, seed);
       const buildingWidth = averageWidth * (0.72 + variation * 0.72);
-      const buildingHeight = minHeight + this.seeded(index + 7, seed * 3) * (maxHeight - minHeight);
+      const buildingHeight = minHeight + seeded(index + 7, seed * 3) * (maxHeight - minHeight);
       const y = baseline - buildingHeight;
-      const roofStyle = Math.floor(this.seeded(index + 19, seed * 5) * 5);
+      const roofStyle = Math.floor(seeded(index + 19, seed * 5) * 5);
 
       ctx.fillStyle = color;
       ctx.fillRect(x, y, buildingWidth, buildingHeight);
@@ -370,7 +447,7 @@ export class GameRenderer {
       const gapX = (buildingWidth - 10) / columns;
       for (let row = 0; row < rows; row += 1) {
         for (let column = 0; column < columns; column += 1) {
-          const isLit = this.seeded(index * 31 + column * 7 + row * 13, seed) > 0.58;
+          const isLit = seeded(index * 31 + column * 7 + row * 13, seed) > 0.58;
           if (theme === 'night' && !isLit) continue;
           const activity = this.reducedMotion
             ? 1
@@ -401,16 +478,20 @@ export class GameRenderer {
     ctx.globalAlpha = 1;
   }
 
-  private seeded(value: number, seed: number): number {
-    const result = Math.sin(value * 12.9898 + seed * 78.233) * 43758.5453;
-    return result - Math.floor(result);
-  }
-
   private drawBlock(block: Block, cameraLevel: number, moving = false): void {
     const y = this.screenY(block.level, cameraLevel);
     if (y < -GAME_CONFIG.blockHeight || y > this.height + GAME_CONFIG.blockHeight) return;
     const ctx = this.context;
     ctx.save();
+    if (this.landing?.id === block.id && !this.reducedMotion) {
+      const progress = Math.min(1, this.landing.age / LANDING_TIME);
+      const squash = Math.sin(progress * Math.PI) * (1 - progress) * 0.34;
+      const center = block.x + block.width / 2;
+      const bottom = y + GAME_CONFIG.blockHeight;
+      ctx.translate(center, bottom);
+      ctx.scale(1 + squash * 0.18, 1 - squash);
+      ctx.translate(-center, -bottom);
+    }
     this.drawBuildingFloor(
       block.x,
       y,
@@ -419,6 +500,13 @@ export class GameRenderer {
       block.colorIndex,
       moving
     );
+    if (block.perfect) {
+      ctx.fillStyle = PERFECT_COLOR;
+      ctx.shadowColor = PERFECT_COLOR;
+      ctx.shadowBlur = 8;
+      this.roundedRect(block.x, y, block.width, 3, 1.5);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -508,44 +596,6 @@ export class GameRenderer {
     ctx.lineWidth = 0.8;
     this.roundedRect(x + 0.4, y + 0.4, Math.max(0, width - 0.8), Math.max(0, height - 0.8), 4);
     ctx.stroke();
-  }
-
-  private spawnParticles(block: Block, cameraLevel: number): void {
-    const count = this.reducedMotion ? 5 : 18;
-    const [, color] = PALETTE[block.colorIndex % PALETTE.length];
-    const y = this.screenY(block.level, cameraLevel);
-    for (let i = 0; i < count; i += 1) {
-      this.particles.push({
-        x: block.x + Math.random() * block.width,
-        y,
-        vx: (Math.random() - 0.5) * 160,
-        vy: -40 - Math.random() * 130,
-        life: 0.45 + Math.random() * 0.35,
-        color
-      });
-    }
-  }
-
-  private updateParticles(dt: number): void {
-    for (const particle of this.particles) {
-      particle.life -= dt;
-      particle.x += particle.vx * dt;
-      particle.y += particle.vy * dt;
-      particle.vy += 300 * dt;
-    }
-    this.particles = this.particles.filter((particle) => particle.life > 0).slice(-40);
-  }
-
-  private drawParticles(): void {
-    const ctx = this.context;
-    for (const particle of this.particles) {
-      ctx.globalAlpha = Math.min(1, particle.life * 2);
-      ctx.fillStyle = particle.color;
-      ctx.beginPath();
-      ctx.arc(particle.x, particle.y, 2.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
   }
 
   private roundedRect(x: number, y: number, width: number, height: number, radius: number): void {

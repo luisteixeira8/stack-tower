@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { supportsHaptics } from '../../services/hapticsService';
 import type { SoundPreferences } from '../../types/game';
 
 interface SoundToggleProps {
@@ -9,12 +10,14 @@ interface SoundToggleProps {
 const CHANNELS: Array<{ key: keyof SoundPreferences; label: string; detail: string }> = [
   { key: 'musicEnabled', label: 'Music', detail: 'Background melody' },
   { key: 'ambientEnabled', label: 'City', detail: 'Urban ambience' },
-  { key: 'effectsEnabled', label: 'Blocks', detail: 'Moves and records' }
+  { key: 'effectsEnabled', label: 'Blocks', detail: 'Moves and records' },
+  { key: 'hapticsEnabled', label: 'Vibration', detail: 'Feel every block' }
 ];
 
 export function SoundToggle({ preferences, onChange }: SoundToggleProps) {
   const [open, setOpen] = useState(false);
-  const anyEnabled = Object.values(preferences).some(Boolean);
+  const channels = CHANNELS.filter(({ key }) => key !== 'hapticsEnabled' || supportsHaptics());
+  const anyEnabled = preferences.musicEnabled || preferences.ambientEnabled || preferences.effectsEnabled;
 
   return (
     <div className="sound-control">
@@ -34,7 +37,7 @@ export function SoundToggle({ preferences, onChange }: SoundToggleProps) {
       {open && (
         <div className="sound-panel glass-panel" aria-label="Sound settings">
           <strong>Sound</strong>
-          {CHANNELS.map((channel) => (
+          {channels.map((channel) => (
             <button
               key={channel.key}
               type="button"

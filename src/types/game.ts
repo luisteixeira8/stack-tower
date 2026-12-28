@@ -1,11 +1,42 @@
 export type GamePhase = 'menu' | 'playing' | 'paused' | 'gameover';
-export type GameEvent = 'place' | 'cut' | 'perfect' | 'gameover' | 'record';
+export type PowerUpType = 'slow' | 'widen' | 'shield';
+export type PowerUpInventory = Record<PowerUpType, number>;
+export type GameEvent =
+  | 'place'
+  | 'cut'
+  | 'perfect'
+  | 'gameover'
+  | 'record'
+  | 'powerup-earned'
+  | 'powerup-used'
+  | 'rescued'
+  | 'challenge'
+  | 'zone'
+  | 'new-height';
+
+export interface GameEventDetail {
+  powerUp?: PowerUpType;
+  challenge?: Challenge;
+  points?: number;
+  slice?: FallingSlice;
+}
+
+export type ChallengeMetric = 'height' | 'streak' | 'perfects' | 'powerUpsUsed' | 'score';
+
+export interface Challenge {
+  metric: ChallengeMetric;
+  target: number;
+  label: string;
+  progress: number;
+  done: boolean;
+}
 export type ColorTheme = 'day' | 'night';
 
 export interface SoundPreferences {
   musicEnabled: boolean;
   ambientEnabled: boolean;
   effectsEnabled: boolean;
+  hapticsEnabled: boolean;
 }
 
 export interface Block {
@@ -14,6 +45,7 @@ export interface Block {
   x: number;
   width: number;
   colorIndex: number;
+  perfect?: boolean;
 }
 
 export interface MovingBlock extends Block {
@@ -45,6 +77,15 @@ export interface GameSnapshot {
   perfectFlash: number;
   cameraLevel: number;
   worldWidth: number;
+  /** Floors placed on top of the foundation. */
+  height: number;
+  /** Best height before this game, or 0 when there is none yet. */
+  recordHeight: number;
+  powerUps: PowerUpInventory;
+  /** Seconds of slow motion left. */
+  slowRemaining: number;
+  shieldActive: boolean;
+  challenges: readonly Challenge[];
 }
 
 export interface PlacementResult {
@@ -59,6 +100,8 @@ export interface PlacementResult {
 
 export interface PersistedStats extends SoundPreferences {
   bestScore: number;
+  bestHeight: number;
+  challengesCompleted: number;
   theme: ColorTheme;
   totalGames: number;
   bestStreak: number;
